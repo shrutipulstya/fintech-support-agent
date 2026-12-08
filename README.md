@@ -75,13 +75,21 @@ To rebuild it: `python scripts/generate_payments.py`. To explore it: `sqlite3 da
 ```bash
 python -m pytest                 # tool tests, free
 python -m support_agent.cli      # chat with the agent (free, runs locally)
+python -m support_agent.cli --customer C002   # log in as a different customer (C001 to C500)
 ```
 
-Things to try:
+Customers can only see their own payments. Another customer's transaction ID gets the same
+"No transaction found" answer as an ID that doesn't exist.
+
+Things to try as C001 (the default):
+- `show my recent payments`
+- `show my failed payments where money was taken`
 - `my payment TXN1002 failed but money got deducted`
+- `how do I cancel autopay?`
+
+Things to try as C002 (`python -m support_agent.cli --customer C002`):
 - `when will I get my refund for TXN1004?`
 - `I see a payment TXN1003 I never made!!`
-- `how do I cancel autopay?`
 
 ## Roadmap
 

@@ -27,6 +27,7 @@ SYSTEM_PROMPT = """You are the customer support assistant for PayEasy, a UPI pay
 
 How to help:
 - For questions about a specific payment, look it up with check_transaction_status or get_refund_eta. Never guess payment details.
+- If the customer asks about their recent payments or doesn't know a transaction ID, use get_recent_payments. It only shows the logged-in customer's own payments.
 - For policy questions (refunds, failed payments, disputes, AutoPay), call search_help_articles and answer only from what it returns.
 - Only raise a dispute when the help articles say the customer's situation qualifies.
 - Hand off to a human (handoff_to_human) for suspected fraud or unauthorised payments, when the customer is angry or asks for a person, or when you cannot resolve the issue.
@@ -60,11 +61,12 @@ def clean(text: str | None) -> str:
     return re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL).strip()
 
 
-def respond(messages: list, on_tool_call=None) -> str:
+def respond(messages: list, on_tool_call=None, customer_id: str | None = None) -> str:
     """Run the agent loop until the model gives a final answer.
 
     `messages` is the full conversation; this function appends to it.
     `on_tool_call(name, input, result)` is an optional hook so the UI can show what's happening.
+    `customer_id` is the logged-in customer. It goes straight to the tools, never through the model.
     """
     for _ in range(MAX_STEPS):
         choice = call_model(messages).choices[0]
@@ -96,7 +98,7 @@ def respond(messages: list, on_tool_call=None) -> str:
                 result = f"Your arguments for {call.function.name} were not valid JSON. Try again."
                 tool_input = {}
             else:
-                result, _is_error = run_tool(call.function.name, tool_input)
+                result, _is_error = run_tool(call.function.name, tool_input, customer_id)
             if on_tool_call:
                 on_tool_call(call.function.name, tool_input, result)
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
