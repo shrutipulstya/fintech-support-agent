@@ -19,7 +19,7 @@ def test_known_transaction():
 
 
 def test_unknown_transaction():
-    assert "error" in check_transaction_status("TXN9999")
+    assert "error" in check_transaction_status("TXN99999")
 
 
 def test_refund_eta_uses_method():
@@ -45,3 +45,22 @@ def test_run_tool_reports_errors():
     assert is_error and "error" in json.loads(result)
     _, is_error = run_tool("does_not_exist", {})
     assert is_error
+
+
+def test_database_has_10000_payments():
+    import sqlite3
+
+    from support_agent.tools import DB_PATH
+
+    with sqlite3.connect(DB_PATH) as db:
+        assert db.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 10_000
+
+
+def test_generated_transaction_lookup():
+    txn = check_transaction_status("TXN6000")
+    assert txn["merchant"] and txn["amount"] > 0
+
+
+def test_completed_refund_has_dates():
+    refund = get_refund_eta("TXN1004")
+    assert refund["refund_status"] == "COMPLETED" and refund["completed_at"].startswith("2026-11-05")

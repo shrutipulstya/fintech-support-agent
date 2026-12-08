@@ -9,13 +9,14 @@ The model never runs code itself. It asks for a tool by name, and agent.py calls
 
 import json
 import re
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
-# Fake "database" for now. Later you can swap this for a real API or database.
-TRANSACTIONS = json.loads((DATA_DIR / "transactions.json").read_text())
+# SQLite database of 10,000 fake payments. Build it with:  python scripts/generate_payments.py
+DB_PATH = DATA_DIR / "payments.db"
 HELP_ARTICLES = (DATA_DIR / "help_articles.md").read_text()
 
 TICKETS: list[dict] = []  # in-memory ticket store for now
@@ -23,15 +24,49 @@ TICKETS: list[dict] = []  # in-memory ticket store for now
 REFUND_DAYS = {"UPI": "3-5 working days", "UPI_AUTOPAY": "3-5 working days", "CARD": "5-7 working days"}
 
 
+def get_transaction(transaction_id: str) -> dict | None:
+    """Look up one payment (and its refund, if any) in the database. Returns None if not found."""
+    txn_id = transaction_id.strip().upper()
+    # mode=ro opens the database read-only, so a chat can never change the payment data.
+    with sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True) as db:
+        db.row_factory = sqlite3.Row
+        row = db.execute(
+            """SELECT p.*, r.status AS refund_status, r.initiated_at, r.completed_at
+               FROM payments p LEFT JOIN refunds r ON r.transaction_id = p.id
+               WHERE p.id = ?""",
+            (txn_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    txn = {
+        "transaction_id": row["id"],
+        "customer_id": row["customer_id"],
+        "amount": row["amount"],
+        "merchant": row["merchant"],
+        "category": row["category"],
+        "method": row["method"],
+        "status": row["status"],
+        "created_at": row["created_at"],
+        "refund": None,
+    }
+    if row["failure_reason"]:
+        txn["failure_reason"] = row["failure_reason"]
+    if row["refund_status"]:
+        txn["refund"] = {"status": row["refund_status"], "initiated_at": row["initiated_at"]}
+        if row["completed_at"]:
+            txn["refund"]["completed_at"] = row["completed_at"]
+    return txn
+
+
 def check_transaction_status(transaction_id: str) -> dict:
-    txn = TRANSACTIONS.get(transaction_id.strip().upper())
+    txn = get_transaction(transaction_id)
     if txn is None:
         return {"error": f"No transaction found with ID {transaction_id}."}
-    return {"transaction_id": transaction_id.upper(), **txn}
+    return txn
 
 
 def get_refund_eta(transaction_id: str) -> dict:
-    txn = TRANSACTIONS.get(transaction_id.strip().upper())
+    txn = get_transaction(transaction_id)
     if txn is None:
         return {"error": f"No transaction found with ID {transaction_id}."}
     refund = txn.get("refund")
@@ -65,7 +100,7 @@ def search_help_articles(query: str) -> dict:
 
 
 def raise_dispute(transaction_id: str, reason: str) -> dict:
-    txn = TRANSACTIONS.get(transaction_id.strip().upper())
+    txn = get_transaction(transaction_id)
     if txn is None:
         return {"error": f"No transaction found with ID {transaction_id}."}
     ticket = {

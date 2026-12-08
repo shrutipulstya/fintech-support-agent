@@ -30,7 +30,9 @@ You: "TXN1002 failed but money got deducted"
 | `support_agent/agent.py` | The agent loop and system prompt |
 | `support_agent/tools.py` | Tool functions + the schemas the model sees |
 | `support_agent/cli.py` | Terminal chat |
-| `data/` | Fake transactions and help articles |
+| `data/payments.db` | SQLite database: 10,000 fake payments, 500 customers, refunds |
+| `data/help_articles.md` | Fake help-center articles |
+| `scripts/generate_payments.py` | Rebuilds `payments.db` (same data every run) |
 | `tests/` | Tool tests (no API calls) |
 
 ## Model
@@ -55,6 +57,19 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+## Data
+
+All data is made up. `data/payments.db` has three tables:
+
+| Table | Rows | What's in it |
+|---|---|---|
+| `customers` | 500 | ID, name, city |
+| `payments` | 10,000 | Amount, merchant, UPI/card/AutoPay, status, time (last 90 days) |
+| `refunds` | 584 | Refund status and dates |
+
+TXN1001 to TXN1004 are hand-written examples; the rest (up to TXN11000) are generated.
+To rebuild it: `python scripts/generate_payments.py`. To explore it: `sqlite3 data/payments.db`.
+
 ## Run
 
 ```bash
@@ -71,6 +86,7 @@ Things to try:
 ## Roadmap
 
 - [x] Week 1: agent loop, tools, fake data, terminal chat
+- [x] Week 1: SQLite database with 10,000 generated payments
 - [ ] Week 1: real RAG: embeddings + Chroma instead of keyword search
 - [ ] Week 2: FastAPI backend + Flutter chat UI with streaming
 - [ ] Week 2: eval set: 50-100 test conversations scored automatically
