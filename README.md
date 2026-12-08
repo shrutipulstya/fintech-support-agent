@@ -1,0 +1,77 @@
+# Fintech Support Agent
+
+An AI customer-support agent for a UPI payments app ("PayEasy", a made-up company).
+It answers payment questions using live transaction data, answers policy questions from a
+help center, raises disputes, and hands off to a human for fraud or upset customers.
+
+## How it works
+
+```
+You: "TXN1002 failed but money got deducted"
+        │
+        ▼
+   agent loop (support_agent/agent.py)
+        │  sends the conversation + tool list to the model
+        ▼
+   Model: "call check_transaction_status(TXN1002)"
+        │
+        ▼
+   tools.py runs the function → result goes back to the model
+        │
+        ▼
+   Model: "call search_help_articles('failed but debited')"
+        │
+        ▼
+   Model writes the final answer
+```
+
+| File | What it is |
+|---|---|
+| `support_agent/agent.py` | The agent loop and system prompt |
+| `support_agent/tools.py` | Tool functions + the schemas the model sees |
+| `support_agent/cli.py` | Terminal chat |
+| `data/` | Fake transactions and help articles |
+| `tests/` | Tool tests (no API calls) |
+
+## Model
+
+It runs **Qwen3 8B**, an open-source model, on your own Mac through [Ollama](https://ollama.com).
+It's free, private and needs no API key. The code uses the OpenAI-compatible API format, so you can
+switch to another provider (LM Studio, Groq, Together, OpenRouter, vLLM) by setting `LLM_BASE_URL`,
+`LLM_MODEL` and `LLM_API_KEY` in a `.env` file. See `.env.example`.
+
+## Setup
+
+Needs Python 3.10 or newer, and about 6 GB of free disk space for the model.
+
+```bash
+brew install ollama
+brew services start ollama   # runs Ollama in the background (stop: brew services stop ollama)
+ollama pull qwen3:8b         # downloads the model, about 5 GB
+
+cd ~/Code/fintech-support-agent
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+## Run
+
+```bash
+python -m pytest                 # tool tests, free
+python -m support_agent.cli      # chat with the agent (free, runs locally)
+```
+
+Things to try:
+- `my payment TXN1002 failed but money got deducted`
+- `when will I get my refund for TXN1004?`
+- `I see a payment TXN1003 I never made!!`
+- `how do I cancel autopay?`
+
+## Roadmap
+
+- [x] Week 1: agent loop, tools, fake data, terminal chat
+- [ ] Week 1: real RAG: embeddings + Chroma instead of keyword search
+- [ ] Week 2: FastAPI backend + Flutter chat UI with streaming
+- [ ] Week 2: eval set: 50-100 test conversations scored automatically
+- [ ] Week 3: improve prompts/retrieval from failed evals, demo video
